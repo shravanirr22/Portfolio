@@ -1,0 +1,184 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #020308;
+    color: #f1f5f9;
+    font-family: 'Inter', system-ui, sans-serif;
+    scroll-behavior: auto;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #020308;
+    min-height: 100vh;
+    overflow-x: clip;
+  }
+
+  :focus-visible {
+    outline: 1px solid #e8c499;
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+}
+
+@layer components {
+  /* Architectural cinema glass — obsidian matte with 1px razor hairline */
+  .glass-panel {
+    background: linear-gradient(
+      160deg,
+      rgba(9, 12, 22, 0.72) 0%,
+      rgba(3, 5, 11, 0.56) 100%
+    );
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow:
+      0 32px 80px rgba(0, 0, 0, 0.72),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .glass-pill {
+    background: rgba(6, 8, 16, 0.62);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .text-metallic {
+    background: linear-gradient(180deg, #ffffff 0%, #e5e7eb 52%, #94a3b8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .text-starlight-amber {
+    background: linear-gradient(110deg, #f8f5ef 0%, #e8c499 48%, #93c5fd 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Precision HUD corner ticks */
+  .hud-frame {
+    position: relative;
+  }
+  .hud-frame::before,
+  .hud-frame::after {
+    content: '';
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    border-color: rgba(232, 196, 153, 0.52);
+  }
+  .hud-frame::before {
+    top: -1px;
+    left: -1px;
+    border-top: 1px solid;
+    border-left: 1px solid;
+  }
+  .hud-frame::after {
+    bottom: -1px;
+    right: -1px;
+    border-bottom: 1px solid;
+    border-right: 1px solid;
+  }
+
+  .nebula-seam-mask {
+    background: linear-gradient(
+      180deg,
+      rgba(2, 3, 8, 0) 0%,
+      rgba(2, 3, 8, 0.18) 50%,
+      rgba(2, 3, 8, 0) 100%
+    );
+  }
+}
+
+/* Subtle 35mm cinema film grain */
+.film-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 220px 220px;
+}
+
+/* Ultra-fine optical starfield fallback */
+.css-starfield {
+  background-image:
+    radial-gradient(0.8px 0.8px at 14% 22%, rgba(255, 252, 245, 0.8), transparent),
+    radial-gradient(1px 1px at 29% 68%, rgba(214, 234, 255, 0.72), transparent),
+    radial-gradient(0.7px 0.7px at 44% 31%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1.1px 1.1px at 59% 14%, rgba(248, 224, 192, 0.75), transparent),
+    radial-gradient(0.8px 0.8px at 76% 49%, rgba(255, 255, 255, 0.65), transparent),
+    radial-gradient(1px 1px at 89% 25%, rgba(186, 230, 253, 0.7), transparent),
+    radial-gradient(0.7px 0.7px at 18% 85%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(0.9px 0.9px at 67% 87%, rgba(248, 224, 192, 0.6), transparent),
+    radial-gradient(0.8px 0.8px at 92% 76%, rgba(255, 255, 255, 0.62), transparent);
+  background-size: 520px 520px;
+}
+
+/* Crisp rare optical meteor streak */
+@keyframes shooting-star-cinema {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-24deg) scaleX(0.2);
+    opacity: 0;
+  }
+  5% {
+    opacity: 0.85;
+  }
+  26% {
+    transform: translate3d(-480px, 210px, 0) rotate(-24deg) scaleX(1.0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(-480px, 210px, 0) rotate(-24deg) scaleX(1.0);
+    opacity: 0;
+  }
+}
+
+.shooting-star {
+  animation: shooting-star-cinema 11s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.shooting-star-delay {
+  animation: shooting-star-cinema 15s cubic-bezier(0.16, 1, 0.3, 1) 6s infinite;
+}
+
+@keyframes reticle-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes reticle-rotate-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+.reticle-spin-slow {
+  animation: reticle-rotate 90s linear infinite;
+}
+
+.reticle-spin-reverse {
+  animation: reticle-rotate-reverse 64s linear infinite;
+}
+
+/* Custom hairline scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: #020308;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(232, 196, 153, 0.55), rgba(140, 211, 245, 0.5));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shooting-star,
+  .shooting-star-delay,
+  .reticle-spin-slow,
+  .reticle-spin-reverse {
+    animation: none !important;
+  }
+}
