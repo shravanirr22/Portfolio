@@ -1,5 +1,7 @@
 # Shravani Rajendra Rathod — Space-Themed Portfolio
 
+**Live Site:** https://shravanirathoddev.vercel.app/
+
 A cinematic, single-page fresher portfolio built with **React**, **Vite**, **Tailwind CSS**, **React Three Fiber**, **GSAP ScrollTrigger**, **Framer Motion**, and **Lenis** smooth scroll.
 
 ## Features

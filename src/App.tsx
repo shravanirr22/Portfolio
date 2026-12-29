@@ -7,6 +7,7 @@ import { useDeviceTier } from './hooks/useDeviceTier';
 import { useLenisGsap } from './hooks/useLenisGsap';
 import { RocketIntro } from './components/intro/RocketIntro';
 import { Navbar } from './components/ui/Navbar';
+import { ChapterRail } from './components/ui/ChapterRail';
 import { CursorGlow } from './components/ui/CursorGlow';
 import { SpaceFallback } from './components/space/SpaceFallback';
 import { HeroSection } from './sections/HeroSection';
@@ -169,6 +170,16 @@ export default function App() {
         className="film-grain pointer-events-none fixed inset-0 z-[6] opacity-[0.032] mix-blend-screen"
       />
 
+      {/* Classic IMAX radial edge vignette framing the starfield & typography */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-[7]"
+        style={{
+          background:
+            'radial-gradient(ellipse at center, transparent 52%, rgba(2, 3, 8, 0.56) 100%)',
+        }}
+      />
+
       {/* Short rocket-launch intro overlay */}
       <RocketIntro
         visible={showIntro}
@@ -178,6 +189,9 @@ export default function App() {
 
       {/* Minimal floating glass navbar */}
       <Navbar onNavigate={scrollToId} onReplayIntro={handleReplayIntro} />
+
+      {/* Subtle classic chapter progress rail, 1px header line & corner readout */}
+      <ChapterRail onNavigate={scrollToId} />
 
       {/* Foreground continuous sections (zero hard cuts) */}
       <main id="flight-corridor" className="relative z-10">
