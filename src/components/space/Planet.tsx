@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ProjectItem } from '../../data/portfolio';
-import { createPlanetTextures } from './planetTextures';
+import { createMoonTexture, createPlanetTextures } from './planetTextures';
 
 interface PlanetProps {
   project: ProjectItem;
@@ -32,10 +32,9 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
   varying vec3 vViewDir;
   void main() {
     float rim = 1.0 - max(dot(vWorldNormal, vViewDir), 0.0);
-    float fresnel = pow(rim, 4.2);
-    // Brighten sunlit atmospheric limb, fade gently into shadow on the night side
-    float sunWrap = smoothstep(-0.35, 0.85, dot(vWorldNormal, normalize(uSunDir)));
-    float glow = fresnel * (0.14 + 0.95 * sunWrap) * uIntensity;
+    float fresnel = pow(rim, 4.0);
+    float sunWrap = smoothstep(-0.32, 0.85, dot(vWorldNormal, normalize(uSunDir)));
+    float glow = fresnel * (0.14 + 0.96 * sunWrap) * uIntensity;
     gl_FragColor = vec4(uColor, glow);
   }
 `;
@@ -58,6 +57,7 @@ export function Planet({
   const { planet } = project;
   const texSize = isMobile ? 512 : 1024;
   const segments = isMobile ? 48 : 80;
+  const oblateY = planet.oblateness ?? 1;
 
   const textures = useMemo(
     () => createPlanetTextures(planet.textureSeed, texSize),
@@ -77,24 +77,26 @@ export function Planet({
     () => ({
       uColor: { value: new THREE.Color(planet.atmosphereColor) },
       uSunDir: { value: SUN_DIRECTION },
-      uIntensity: { value: 1.05 },
+      uIntensity: { value: planet.textureSeed === 'earth' ? 1.18 : planet.textureSeed === 'mars' ? 0.92 : 0.72 },
     }),
-    [planet.atmosphereColor]
+    [planet.atmosphereColor, planet.textureSeed]
   );
 
   const innerHazeUniforms = useMemo(
     () => ({
       uColor: { value: new THREE.Color(planet.atmosphereColor) },
       uSunDir: { value: SUN_DIRECTION },
-      uIntensity: { value: 0.42 },
+      uIntensity: { value: planet.textureSeed === 'earth' ? 0.46 : 0.25 },
     }),
-    [planet.atmosphereColor]
+    [planet.atmosphereColor, planet.textureSeed]
   );
 
+  // Authentic wide ring geometry ONLY for Saturn
   const ringGeometry = useMemo(() => {
-    const inner = planet.radius * 1.4;
-    const outer = planet.radius * 2.38;
-    const geo = new THREE.RingGeometry(inner, outer, isMobile ? 72 : 128);
+    if (!planet.hasRings) return null;
+    const inner = planet.radius * 1.28;
+    const outer = planet.radius * 2.42;
+    const geo = new THREE.RingGeometry(inner, outer, isMobile ? 80 : 128);
     const pos = geo.attributes.position;
     const uv = geo.attributes.uv;
     for (let i = 0; i < pos.count; i += 1) {
@@ -105,33 +107,35 @@ export function Planet({
     }
     geo.computeVertexNormals();
     return geo;
-  }, [planet.radius, isMobile]);
+  }, [planet.hasRings, planet.radius, isMobile]);
 
-  useEffect(() => () => ringGeometry.dispose(), [ringGeometry]);
+  useEffect(() => () => ringGeometry?.dispose(), [ringGeometry]);
 
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
 
     if (groupRef.current) {
-      const targetScale = isSelected ? 1.08 : hovered ? 1.03 : 1.0;
+      const targetScale = isSelected ? 1.07 : hovered ? 1.025 : 1.0;
       const cur = groupRef.current.scale.x;
       groupRef.current.scale.setScalar(cur + (targetScale - cur) * 0.06);
 
       if (!reducedMotion) {
         groupRef.current.position.y =
-          planet.position[1] + Math.sin(t * 0.28 + planet.position[2] * 0.2) * 0.07;
+          planet.position[1] + Math.sin(t * 0.26 + planet.position[2] * 0.2) * 0.06;
       }
     }
 
     if (!reducedMotion) {
       if (surfaceRef.current) surfaceRef.current.rotation.y += delta * 0.045;
-      if (cloudsRef.current) cloudsRef.current.rotation.y += delta * 0.062;
-      if (ringRef.current) ringRef.current.rotation.z += delta * 0.008;
+      if (cloudsRef.current) cloudsRef.current.rotation.y += delta * 0.06;
+      if (ringRef.current) ringRef.current.rotation.z += delta * 0.004;
     }
 
+    const baseGlow =
+      planet.textureSeed === 'earth' ? 1.18 : planet.textureSeed === 'mars' ? 0.92 : 0.72;
     outerAtmoUniforms.uIntensity.value = THREE.MathUtils.lerp(
       outerAtmoUniforms.uIntensity.value,
-      isSelected ? 1.32 : hovered ? 1.2 : 1.05,
+      isSelected ? baseGlow + 0.28 : hovered ? baseGlow + 0.14 : baseGlow,
       0.06
     );
   });
@@ -140,6 +144,9 @@ export function Planet({
     e.stopPropagation();
     onSelect(project);
   };
+
+  // Show clouds only for Earth (and whisper-faint haze for Saturn)
+  const hasVisibleClouds = planet.textureSeed === 'earth';
 
   return (
     <group
@@ -152,34 +159,42 @@ export function Planet({
       }}
       onPointerOut={() => setHovered(false)}
     >
-      {/* Realistic planetary surface with bump + specular ocean roughness */}
-      <mesh ref={surfaceRef} castShadow receiveShadow>
+      {/* Authentic planetary surface sphere (with Saturn's subtle real oblateness!) */}
+      <mesh
+        ref={surfaceRef}
+        scale={[1, oblateY, 1]}
+        rotation={planet.textureSeed === 'earth' ? [0.1, 0, -0.41] : [0, 0, 0]}
+        castShadow
+        receiveShadow
+      >
         <sphereGeometry args={[planet.radius, segments, segments]} />
         <meshStandardMaterial
           map={textures.colorMap}
           bumpMap={textures.bumpMap}
-          bumpScale={0.04}
+          bumpScale={planet.textureSeed === 'mars' ? 0.06 : 0.035}
           roughnessMap={textures.roughnessMap}
           roughness={1}
-          metalness={0.06}
+          metalness={0.04}
         />
       </mesh>
 
-      {/* Thin atmospheric cloud layer */}
-      <mesh ref={cloudsRef}>
-        <sphereGeometry args={[planet.radius * 1.012, segments, segments]} />
-        <meshStandardMaterial
-          map={textures.cloudMap}
-          transparent
-          opacity={0.78}
-          depthWrite={false}
-          roughness={0.95}
-        />
-      </mesh>
+      {/* Swirling atmospheric clouds (Earth) */}
+      {hasVisibleClouds && (
+        <mesh ref={cloudsRef} rotation={[0.1, 0, -0.41]}>
+          <sphereGeometry args={[planet.radius * 1.012, segments, segments]} />
+          <meshStandardMaterial
+            map={textures.cloudMap}
+            transparent
+            opacity={0.85}
+            depthWrite={false}
+            roughness={0.96}
+          />
+        </mesh>
+      )}
 
-      {/* Sunlit Rayleigh outer atmosphere limb */}
-      <mesh>
-        <sphereGeometry args={[planet.radius * 1.095, segments, segments]} />
+      {/* Sunlit Rayleigh scattering outer atmospheric limb */}
+      <mesh scale={[1, oblateY, 1]}>
+        <sphereGeometry args={[planet.radius * 1.085, segments, segments]} />
         <shaderMaterial
           vertexShader={ATMOSPHERE_VERTEX}
           fragmentShader={ATMOSPHERE_FRAGMENT}
@@ -192,8 +207,8 @@ export function Planet({
       </mesh>
 
       {/* Subtle inner aerial perspective veil */}
-      <mesh>
-        <sphereGeometry args={[planet.radius * 1.02, 48, 48]} />
+      <mesh scale={[1, oblateY, 1]}>
+        <sphereGeometry args={[planet.radius * 1.018, 48, 48]} />
         <shaderMaterial
           vertexShader={ATMOSPHERE_VERTEX}
           fragmentShader={ATMOSPHERE_FRAGMENT}
@@ -205,18 +220,66 @@ export function Planet({
         />
       </mesh>
 
-      {/* Fine dusty Cassini-style ring system */}
-      <mesh ref={ringRef} rotation={planet.ringTilt} geometry={ringGeometry}>
-        <meshStandardMaterial
-          map={textures.ringMap}
-          transparent
-          opacity={0.86}
-          roughness={0.9}
-          metalness={0.02}
-          side={THREE.DoubleSide}
-          depthWrite={false}
+      {/* Iconic multi-band Cassini rings — ONLY on Saturn */}
+      {planet.hasRings && ringGeometry && textures.ringMap && (
+        <mesh ref={ringRef} rotation={planet.ringTilt} geometry={ringGeometry}>
+          <meshStandardMaterial
+            map={textures.ringMap}
+            transparent
+            opacity={0.92}
+            roughness={0.86}
+            metalness={0.04}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
+
+      {/* Authentic cratered Moon — ONLY orbiting Earth */}
+      {planet.hasMoon && (
+        <EarthMoon
+          orbitRadius={planet.radius * 1.72}
+          reducedMotion={reducedMotion}
         />
-      </mesh>
+      )}
     </group>
+  );
+}
+
+function EarthMoon({
+  orbitRadius,
+  reducedMotion,
+}: {
+  orbitRadius: number;
+  reducedMotion: boolean;
+}) {
+  const moonRef = useRef<THREE.Mesh>(null);
+  const moonTex = useMemo(() => createMoonTexture(256), []);
+  useEffect(() => () => moonTex.dispose(), [moonTex]);
+
+  useFrame(({ clock }) => {
+    if (!moonRef.current) return;
+    const angle = reducedMotion ? 0.95 : clock.getElapsedTime() * 0.14 + 0.95;
+    moonRef.current.position.set(
+      Math.cos(angle) * orbitRadius,
+      Math.sin(angle * 0.85) * 0.52 + 0.45,
+      Math.sin(angle) * orbitRadius * 0.72
+    );
+    if (!reducedMotion) {
+      moonRef.current.rotation.y += 0.002;
+    }
+  });
+
+  return (
+    <mesh ref={moonRef}>
+      <sphereGeometry args={[0.38, 32, 32]} />
+      <meshStandardMaterial
+        map={moonTex.colorMap}
+        bumpMap={moonTex.bumpMap}
+        bumpScale={0.03}
+        roughness={0.96}
+        metalness={0.0}
+      />
+    </mesh>
   );
 }

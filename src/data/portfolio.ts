@@ -18,10 +18,13 @@ export interface ProjectItem {
     ringColor: string;
     accentHex: string;
     accentClass: string;
-    textureSeed: 'krishi' | 'phish' | 'farm';
+    textureSeed: 'earth' | 'saturn' | 'mars';
     position: [number, number, number];
     radius: number;
     ringTilt: [number, number, number];
+    hasRings: boolean;
+    hasMoon: boolean;
+    oblateness?: number;
   };
   screenshotUrl: string | null;
   liveUrl: string | null;
@@ -55,17 +58,19 @@ export const PROJECTS: ProjectItem[] = [
     techStack: [],
     techNote: 'Tech stack placeholder — add exact frameworks & tools when ready.',
     planet: {
-      label: 'OBJECT 01 // SECTOR K-26',
-      primaryColor: '#0c2334',
-      secondaryColor: '#3f5b52',
-      atmosphereColor: '#8cd3f5',
+      label: 'EARTH // KRISHISANJIVANI',
+      primaryColor: '#0b2d52',
+      secondaryColor: '#2f6d43',
+      atmosphereColor: '#6bb6ff',
       ringColor: '#cbd5e1',
-      accentHex: '#8cd3f5',
-      accentClass: 'from-sky-200 via-slate-200 to-amber-200',
-      textureSeed: 'krishi',
+      accentHex: '#6bb6ff',
+      accentClass: 'from-sky-300 via-blue-200 to-emerald-200',
+      textureSeed: 'earth',
       position: [3.1, -0.1, -13.6],
-      radius: 2.35,
+      radius: 2.3,
       ringTilt: [1.31, 0.24, -0.18],
+      hasRings: false,
+      hasMoon: true,
     },
     ...PROJECT_MEDIA_PLACEHOLDERS.krishisanjivani,
   },
@@ -80,17 +85,21 @@ export const PROJECTS: ProjectItem[] = [
     techStack: [],
     techNote: 'Tech stack placeholder — add exact ML libraries & tools when ready.',
     planet: {
-      label: 'OBJECT 02 // SECTOR P-02',
-      primaryColor: '#1e1b2e',
-      secondaryColor: '#6d5c6c',
-      atmosphereColor: '#c4b5a5',
-      ringColor: '#d6cbb9',
-      accentHex: '#e8c499',
-      accentClass: 'from-amber-200 via-slate-300 to-indigo-300',
-      textureSeed: 'phish',
-      position: [-3.3, 0.3, -28],
-      radius: 2.2,
-      ringTilt: [1.4, -0.32, 0.16],
+      label: 'SATURN // PHISHGUARD',
+      primaryColor: '#c9a97c',
+      secondaryColor: '#8a6f4c',
+      atmosphereColor: '#f0dfb8',
+      ringColor: '#dfd0b4',
+      accentHex: '#e6cfa0',
+      accentClass: 'from-amber-200 via-stone-200 to-amber-100',
+      textureSeed: 'saturn',
+      position: [-3.4, 0.26, -28],
+      radius: 1.95,
+      // Authentic ~26.7° ring inclination viewed slightly from above
+      ringTilt: [1.14, -0.18, 0.26],
+      hasRings: true,
+      hasMoon: false,
+      oblateness: 0.91,
     },
     ...PROJECT_MEDIA_PLACEHOLDERS.phishguard,
   },
@@ -104,17 +113,19 @@ export const PROJECTS: ProjectItem[] = [
       'An individual farm equipment rental application built with React, TypeScript, and Supabase. Live deployment URL, repository link, and screenshots are reserved as placeholders.',
     techStack: ['React', 'TypeScript', 'Supabase'],
     planet: {
-      label: 'OBJECT 03 // SECTOR F-03',
-      primaryColor: '#1b202d',
-      secondaryColor: '#8d735b',
-      atmosphereColor: '#d6c1a3',
+      label: 'MARS // FARMRENT',
+      primaryColor: '#a44d30',
+      secondaryColor: '#5e2c1e',
+      atmosphereColor: '#e28b63',
       ringColor: '#94a3b8',
-      accentHex: '#d6c1a3',
-      accentClass: 'from-amber-100 via-stone-300 to-sky-200',
-      textureSeed: 'farm',
-      position: [2.9, 0.12, -42],
-      radius: 2.15,
+      accentHex: '#d97c54',
+      accentClass: 'from-orange-300 via-amber-200 to-stone-300',
+      textureSeed: 'mars',
+      position: [3.0, 0.12, -42],
+      radius: 2.1,
       ringTilt: [1.22, 0.38, -0.12],
+      hasRings: false,
+      hasMoon: false,
     },
     ...PROJECT_MEDIA_PLACEHOLDERS.farmrent,
   },

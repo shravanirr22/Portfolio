@@ -29,15 +29,15 @@ function CameraRig({
   const lookAtVec = useRef(new THREE.Vector3(1.2, -0.1, -14));
   const currentLookAt = useRef(new THREE.Vector3(1.2, -0.1, -14));
 
-  // Sweeping cinema camera spline
+  // Sweeping cinema camera spline across Earth -> Saturn -> Mars
   const cameraCurve = useMemo(
     () =>
       new THREE.CatmullRomCurve3(
         [
-          new THREE.Vector3(-0.35, 0.3, 6.2), // 0.00 Hero: distant eclipsed ringed world low-right
-          new THREE.Vector3(0.45, -0.02, -5.8), // 0.25 Object 01: KrishiSanjivani
-          new THREE.Vector3(-0.45, 0.36, -20.1), // 0.50 Object 02: PhishGuard
-          new THREE.Vector3(0.35, 0.16, -34.0), // 0.75 Object 03: FarmRent
+          new THREE.Vector3(-0.35, 0.3, 6.2), // 0.00 Hero: distant eclipsed Earth + Moon
+          new THREE.Vector3(0.45, -0.02, -5.8), // 0.25 Earth (KrishiSanjivani)
+          new THREE.Vector3(-0.15, 0.52, -18.3), // 0.50 Saturn (PhishGuard — pulled back for sweeping rings)
+          new THREE.Vector3(0.35, 0.16, -34.2), // 0.75 Mars (FarmRent)
           new THREE.Vector3(0.0, 1.35, -56.0), // 1.00 Deep Space Horizon
         ],
         false,
@@ -82,11 +82,10 @@ function CameraRig({
     if (selectedProject) {
       const [px, py, pz] = selectedProject.planet.position;
       const sideOffset = px >= 0 ? -0.95 : 0.95;
-      targetPos.current.set(
-        px + sideOffset,
-        py + 0.08,
-        pz + selectedProject.planet.radius * 2.42
-      );
+      const zoomDist = selectedProject.planet.hasRings
+        ? selectedProject.planet.radius * 3.15
+        : selectedProject.planet.radius * 2.45;
+      targetPos.current.set(px + sideOffset, py + 0.14, pz + zoomDist);
       lookAtVec.current.set(px, py, pz);
     } else {
       cameraCurve.getPoint(p, targetPos.current);
@@ -152,6 +151,12 @@ export default function SpaceCanvas({
       >
         <color attach="background" args={['#020308']} />
         <fog attach="fog" args={['#020308', 32, 118]} />
+
+        {/* Subtle distant solar corona glare in the direction of the key sunlight */}
+        <mesh position={[44, 24, -18]}>
+          <sphereGeometry args={[1.6, 24, 24]} />
+          <meshBasicMaterial color="#fff8e8" transparent opacity={0.9} fog={false} />
+        </mesh>
 
         {/* Real astronomical chiaroscuro lighting: one intense distant sun, deep shadows */}
         <ambientLight intensity={0.09} color="#7c93b5" />

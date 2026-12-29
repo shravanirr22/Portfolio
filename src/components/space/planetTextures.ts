@@ -27,70 +27,55 @@ function fbm(x: number, y: number, seed: number, octaves = 5): number {
   let freq = 1;
   for (let i = 0; i < octaves; i += 1) {
     value += amp * smoothNoise(x * freq, y * freq, seed + i * 19.3);
-    freq *= 2.04;
+    freq *= 2.05;
     amp *= 0.5;
   }
   return value;
 }
 
-interface Palette {
-  /** Realistic astronomical surface color ramp */
-  deep: [number, number, number];
-  mid: [number, number, number];
-  high: [number, number, number];
-  peak: [number, number, number];
-  banded: boolean;
-  oceanSpec: boolean;
-  cloudOpacity: number;
-  ringTint: [number, number, number];
-  ringDust: [number, number, number];
-  seed: number;
-}
-
-const PALETTES: Record<'krishi' | 'phish' | 'farm', Palette> = {
-  // Deep ocean exoplanet with realistic olive/ochre continents & wispy polar ice clouds
-  krishi: {
-    deep: [7, 17, 30],
-    mid: [18, 48, 70],
-    high: [66, 94, 78],
-    peak: [152, 138, 114],
-    banded: false,
-    oceanSpec: true,
-    cloudOpacity: 0.9,
-    ringTint: [204, 214, 226],
-    ringDust: [130, 148, 168],
-    seed: 14.2,
-  },
-  // Saturn/Neptune-inspired moody banded gas giant in slate, umber & champagne dust
-  phish: {
-    deep: [22, 20, 32],
-    mid: [62, 54, 72],
-    high: [128, 108, 96],
-    peak: [206, 184, 158],
-    banded: true,
-    oceanSpec: false,
-    cloudOpacity: 0.42,
-    ringTint: [218, 202, 178],
-    ringDust: [120, 110, 104],
-    seed: 31.7,
-  },
-  // Stark twilight rocky world — basalt maria, bronze highlands & crisp silver dust rings
-  farm: {
-    deep: [18, 20, 26],
-    mid: [54, 58, 66],
-    high: [118, 102, 86],
-    peak: [186, 168, 144],
-    banded: false,
-    oceanSpec: false,
-    cloudOpacity: 0.25,
-    ringTint: [198, 204, 212],
-    ringDust: [116, 108, 98],
-    seed: 49.4,
-  },
-};
-
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+/** Smooth elliptical continental blob mask (lon/lat in [0..1]) */
+function blob(u: number, v: number, cu: number, cv: number, ru: number, rv: number, rot = 0): number {
+  let du = u - cu;
+  if (du > 0.5) du -= 1;
+  if (du < -0.5) du += 1;
+  const dv = v - cv;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  const rx = (du * c - dv * s) / ru;
+  const ry = (du * s + dv * c) / rv;
+  const d2 = rx * rx + ry * ry;
+  return Math.max(0, 1 - d2);
+}
+
+/** Simplified recognizable Earth continental elevation mask (u = lon 0..1, v = lat N..S) */
+function earthContinentMask(u: number, v: number): number {
+  const nAmerica = blob(u, v, 0.22, 0.28, 0.11, 0.13, -0.35) * 1.15;
+  const sAmerica = blob(u, v, 0.31, 0.62, 0.055, 0.14, 0.22) * 1.1;
+  const greenland = blob(u, v, 0.39, 0.14, 0.045, 0.05, 0.1) * 0.9;
+  const europe = blob(u, v, 0.54, 0.26, 0.08, 0.07, 0.15) * 1.05;
+  const africa = blob(u, v, 0.55, 0.52, 0.085, 0.16, -0.1) * 1.18;
+  const arabia = blob(u, v, 0.63, 0.42, 0.042, 0.06, -0.3) * 0.95;
+  const asia = blob(u, v, 0.74, 0.29, 0.18, 0.14, 0.08) * 1.22;
+  const india = blob(u, v, 0.72, 0.44, 0.036, 0.075, 0.05) * 1.05;
+  const australia = blob(u, v, 0.86, 0.68, 0.065, 0.055, -0.15) * 1.1;
+  const antarctica = v > 0.86 ? Math.min(1, (v - 0.86) / 0.08) * 1.2 : 0;
+
+  return Math.max(
+    nAmerica,
+    sAmerica,
+    greenland,
+    europe,
+    africa,
+    arabia,
+    asia,
+    india,
+    australia,
+    antarctica
+  );
 }
 
 export interface PlanetTextureBundle {
@@ -98,15 +83,14 @@ export interface PlanetTextureBundle {
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
   cloudMap: THREE.CanvasTexture;
-  ringMap: THREE.CanvasTexture;
+  ringMap: THREE.CanvasTexture | null;
   dispose: () => void;
 }
 
 export function createPlanetTextures(
-  kind: 'krishi' | 'phish' | 'farm',
+  kind: 'earth' | 'saturn' | 'mars',
   size = 1024
 ): PlanetTextureBundle {
-  const p = PALETTES[kind];
   const width = size;
   const height = Math.floor(size / 2);
 
@@ -136,79 +120,182 @@ export function createPlanetTextures(
 
   for (let y = 0; y < height; y += 1) {
     const v = y / height;
-    const lat = Math.sin(v * Math.PI);
+    const absLat = Math.abs(v - 0.5) * 2; // 0 equator, 1 poles
 
     for (let x = 0; x < width; x += 1) {
       const u = x / width;
       const angle = u * Math.PI * 2;
-      const nx = Math.cos(angle) * 2.1 + 3.0;
-      const nz = Math.sin(angle) * 2.1 + 3.0;
+      const nx = Math.cos(angle) * 2.2 + 3.0;
+      const nz = Math.sin(angle) * 2.2 + 3.0;
       const ny = v * 4.5 + 1.0;
 
-      // Domain warp for organic geological/atmospheric swirls
-      const warpX = fbm(nx + 1.2, ny + nz * 0.4, p.seed + 3.1, 3) * 0.85;
-      const warpY = fbm(nz - 2.3, ny + nx * 0.4, p.seed + 9.4, 3) * 0.7;
-
-      let h: number;
-      if (p.banded) {
-        const band =
-          Math.sin((v + warpY * 0.08) * Math.PI * 16) * 0.3 +
-          Math.sin((v + warpX * 0.04) * Math.PI * 30) * 0.12;
-        const turb = fbm(nx + warpX, ny * 1.4 + warpY, p.seed, 5);
-        h = Math.min(1, Math.max(0, 0.52 + band * 0.55 + (turb - 0.5) * 0.55));
-      } else {
-        const base = fbm(nx + warpX, ny + warpY, p.seed, 5);
-        const detail = fbm(nx * 2.8 + 4.1, ny * 2.8 - nz, p.seed + 11, 4);
-        h = Math.min(1, Math.max(0, base * 0.68 + detail * 0.32));
-      }
-
-      let r: number;
-      let g: number;
-      let b: number;
-      let rough = 215;
-
-      if (h < 0.46) {
-        const t = h / 0.46;
-        r = lerp(p.deep[0], p.mid[0], t);
-        g = lerp(p.deep[1], p.mid[1], t);
-        b = lerp(p.deep[2], p.mid[2], t);
-        rough = p.oceanSpec ? 72 : 220;
-      } else if (h < 0.72) {
-        const t = (h - 0.46) / 0.26;
-        r = lerp(p.mid[0], p.high[0], t);
-        g = lerp(p.mid[1], p.high[1], t);
-        b = lerp(p.mid[2], p.high[2], t);
-        rough = p.oceanSpec ? 205 : 210;
-      } else {
-        const t = (h - 0.72) / 0.28;
-        r = lerp(p.high[0], p.peak[0], t);
-        g = lerp(p.high[1], p.peak[1], t);
-        b = lerp(p.high[2], p.peak[2], t);
-        rough = 228;
-      }
-
-      // Subtle polar ice caps
-      const polarMask = Math.pow(1 - lat, 5.5);
-      if (polarMask > 0.05) {
-        const ice = Math.min(0.82, polarMask * 0.92);
-        r = lerp(r, 224, ice);
-        g = lerp(g, 228, ice);
-        b = lerp(b, 232, ice);
-        rough = lerp(rough, 145, ice);
-      }
-
-      // Fine high-frequency micro-grit
-      const grain = (hash2D(x, y, p.seed) - 0.5) * 6;
       const idx = (y * width + x) * 4;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let rough = 220;
+      let bump = 128;
+      let clAlpha = 0;
+
+      if (kind === 'earth') {
+        const warpU = (fbm(nx * 1.4, ny * 1.4 + nz * 0.5, 11.2, 4) - 0.5) * 0.095;
+        const warpV = (fbm(nz * 1.4, ny * 1.4 + nx * 0.5, 22.8, 4) - 0.5) * 0.075;
+        const cont = earthContinentMask((u + warpU + 1) % 1, Math.min(1, Math.max(0, v + warpV)));
+        const detail = fbm(nx * 3.1, ny * 3.1 + nz, 5.4, 5);
+        const elevation = cont * 0.85 + detail * 0.42 - 0.34;
+
+        if (elevation <= 0.04) {
+          // Real NASA Blue Marble ocean ramp (deep navy abyss -> turquoise coastal shelves)
+          const depth = Math.max(0, Math.min(1, (elevation + 0.34) / 0.38));
+          r = lerp(5, 18, Math.pow(depth, 2));
+          g = lerp(22, 68, Math.pow(depth, 1.5));
+          b = lerp(58, 122, depth);
+          rough = 64; // crisp solar ocean glint
+          bump = 110;
+        } else {
+          // Realistic biome bands: forests, deserts around 20-35° lat, tundra, alpine peaks
+          const desertNoise = fbm(nx * 2.0 + 4.0, ny * 2.0, 41.3, 3);
+          const subtropicalBelt = Math.exp(-Math.pow((absLat - 0.34) / 0.14, 2));
+          const aridity = Math.min(1, Math.max(0, subtropicalBelt * 1.15 + (desertNoise - 0.5) * 0.65));
+
+          // Forest green -> savanna/desert tan
+          r = lerp(34, 174, aridity);
+          g = lerp(76, 148, aridity);
+          b = lerp(42, 102, aridity);
+
+          // High mountain rock & snow
+          if (elevation > 0.44) {
+            const mt = Math.min(1, (elevation - 0.44) / 0.25);
+            r = lerp(r, 124, mt * 0.7);
+            g = lerp(g, 118, mt * 0.7);
+            b = lerp(b, 108, mt * 0.7);
+          }
+          if (elevation > 0.62) {
+            const snow = Math.min(1, (elevation - 0.62) / 0.14);
+            r = lerp(r, 232, snow);
+            g = lerp(g, 236, snow);
+            b = lerp(b, 240, snow);
+          }
+
+          // Arctic / Antarctic ice sheets
+          if (absLat > 0.78 || v > 0.86) {
+            const ice = Math.min(1, (Math.max(absLat - 0.78, (v - 0.86) * 1.2) + detail * 0.08) / 0.12);
+            r = lerp(r, 230, ice);
+            g = lerp(g, 236, ice);
+            b = lerp(b, 242, ice);
+            rough = lerp(218, 155, ice);
+          } else {
+            rough = 224;
+          }
+          bump = Math.min(255, Math.round(120 + elevation * 195));
+        }
+
+        // Swirling trade-wind & cyclone Earth cloud deck
+        const swirlX = fbm(nx * 1.3 + 2.0, ny * 1.5, 81.1, 4) * 1.35;
+        const swirlY = fbm(nz * 1.3 - 1.5, ny * 1.5, 92.4, 4) * 0.9;
+        const cl = fbm(nx * 1.75 + swirlX, ny * 2.1 + swirlY, 64.5, 5);
+        clAlpha = Math.max(0, (cl - 0.5) * 2.35) * 0.88;
+      } else if (kind === 'saturn') {
+        // Authentic NASA Cassini banded cream, pale gold, butterscotch, muted sienna & polar slate-grey
+        const turb = (fbm(nx * 2.4, ny * 6.5 + nz * 0.6, 27.3, 4) - 0.5) * 0.025;
+        const lv = Math.min(1, Math.max(0, v + turb));
+
+        const bandVal =
+          0.5 +
+          0.22 * Math.sin(lv * Math.PI * 10 + 0.4) +
+          0.14 * Math.sin(lv * Math.PI * 22 - 1.1) +
+          0.09 * Math.sin(lv * Math.PI * 44 + 0.8) +
+          0.06 * Math.cos(lv * Math.PI * 66);
+
+        const t = Math.min(1, Math.max(0, bandVal));
+        if (t < 0.35) {
+          const k = t / 0.35;
+          r = lerp(142, 188, k);
+          g = lerp(118, 162, k);
+          b = lerp(84, 118, k);
+        } else if (t < 0.7) {
+          const k = (t - 0.35) / 0.35;
+          r = lerp(188, 224, k);
+          g = lerp(162, 204, k);
+          b = lerp(118, 158, k);
+        } else {
+          const k = (t - 0.7) / 0.3;
+          r = lerp(224, 240, k);
+          g = lerp(204, 226, k);
+          b = lerp(158, 188, k);
+        }
+
+        // Authentic subtle muted olive-grey polar darkening on Saturn
+        if (absLat > 0.72) {
+          const polar = Math.min(1, (absLat - 0.72) / 0.28);
+          r = lerp(r, 116, polar * 0.62);
+          g = lerp(g, 118, polar * 0.56);
+          b = lerp(b, 108, polar * 0.46);
+        }
+
+        // Soft equatorial cream brightening
+        const eq = Math.exp(-Math.pow((v - 0.5) / 0.085, 2)) * 0.14;
+        r = lerp(r, 246, eq);
+        g = lerp(g, 236, eq);
+        b = lerp(b, 208, eq);
+
+        rough = 212;
+        bump = Math.round(122 + (t - 0.5) * 20);
+        clAlpha = Math.max(0, (fbm(nx * 2.0, ny * 8.0, 55.2, 3) - 0.62) * 0.5);
+      } else {
+        // MARS — authentic rusty iron-oxide deserts, dark basalt plains, subtle Valles Marineris & polar frost
+        const big = fbm(nx * 1.45, ny * 1.45 + nz * 0.6, 17.8, 5);
+        const fine = fbm(nx * 4.2, ny * 4.2 - nz, 33.4, 4);
+        const crater = fbm(nx * 9.0, ny * 9.0, 77.1, 3);
+
+        let h = big * 0.68 + fine * 0.32;
+
+        // Subtle dark equatorial canyon scar (Valles Marineris nod)
+        const canyon = blob(u, v, 0.48, 0.52, 0.14, 0.018, 0.08);
+        h -= canyon * 0.22;
+
+        if (h < 0.44) {
+          // Dark basaltic plains (Syrtis Major style)
+          const k = Math.max(0, h / 0.44);
+          r = lerp(84, 152, k);
+          g = lerp(44, 72, k);
+          b = lerp(34, 48, k);
+        } else if (h < 0.72) {
+          // Classic rust terracotta & ochre regolith
+          const k = (h - 0.44) / 0.28;
+          r = lerp(152, 202, k);
+          g = lerp(72, 108, k);
+          b = lerp(48, 68, k);
+        } else {
+          // Bright dusty ochre highlands
+          const k = Math.min(1, (h - 0.72) / 0.28);
+          r = lerp(202, 218, k);
+          g = lerp(108, 138, k);
+          b = lerp(68, 96, k);
+        }
+
+        // Thin CO2 / water-ice polar caps
+        if (absLat > 0.84) {
+          const ice = Math.min(1, ((absLat - 0.84) + (fine - 0.5) * 0.08) / 0.11);
+          r = lerp(r, 232, ice);
+          g = lerp(g, 224, ice);
+          b = lerp(b, 216, ice);
+        }
+
+        rough = 236;
+        bump = Math.min(255, Math.max(0, Math.round(90 + h * 135 - Math.max(0, 0.45 - crater) * 85)));
+        clAlpha = 0;
+      }
+
+      const grain = (hash2D(x, y, 7.7) - 0.5) * 4;
       cImg.data[idx] = Math.min(255, Math.max(0, Math.round(r + grain)));
       cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(g + grain)));
       cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(b + grain)));
       cImg.data[idx + 3] = 255;
 
-      const bumpVal = Math.round(Math.min(255, Math.max(0, (h > 0.46 || !p.oceanSpec ? h : 0.44) * 255)));
-      bImg.data[idx] = bumpVal;
-      bImg.data[idx + 1] = bumpVal;
-      bImg.data[idx + 2] = bumpVal;
+      bImg.data[idx] = bump;
+      bImg.data[idx + 1] = bump;
+      bImg.data[idx + 2] = bump;
       bImg.data[idx + 3] = 255;
 
       const rVal = Math.round(rough);
@@ -217,13 +304,10 @@ export function createPlanetTextures(
       rImg.data[idx + 2] = rVal;
       rImg.data[idx + 3] = 255;
 
-      // Realistic wispy atmospheric cloud bands
-      const clNoise = fbm(nx * 1.6 + warpX * 1.1, ny * 1.8 - nz * 0.4, p.seed + 29, 5);
-      const clAlpha = Math.max(0, (clNoise - 0.52) * 2.35) * p.cloudOpacity;
-      clImg.data[idx] = 236;
-      clImg.data[idx + 1] = 238;
-      clImg.data[idx + 2] = 242;
-      clImg.data[idx + 3] = Math.round(Math.min(1, clAlpha) * 185);
+      clImg.data[idx] = 244;
+      clImg.data[idx + 1] = 245;
+      clImg.data[idx + 2] = 248;
+      clImg.data[idx + 3] = Math.round(Math.min(1, clAlpha) * 210);
     }
   }
 
@@ -232,43 +316,67 @@ export function createPlanetTextures(
   rCtx.putImageData(rImg, 0, 0);
   clCtx.putImageData(clImg, 0, 0);
 
-  // Photorealistic dusty ice ring texture (Cassini style)
-  const ringCanvas = document.createElement('canvas');
-  ringCanvas.width = 1024;
-  ringCanvas.height = 32;
-  const rgCtx = ringCanvas.getContext('2d')!;
-  const rgImg = rgCtx.createImageData(1024, 32);
+  let ringMap: THREE.CanvasTexture | null = null;
+  if (kind === 'saturn') {
+    // Authentic multi-ring Saturn texture (C ring -> bright B ring -> Cassini Division -> A ring -> Encke gap -> F ring)
+    const ringCanvas = document.createElement('canvas');
+    ringCanvas.width = 1024;
+    ringCanvas.height = 32;
+    const rgCtx = ringCanvas.getContext('2d')!;
+    const rgImg = rgCtx.createImageData(1024, 32);
 
-  for (let x = 0; x < 1024; x += 1) {
-    const u = x / 1024;
-    // Soft inner fade & outer edge fade
-    const env = Math.pow(Math.sin(Math.min(1, u * 1.05) * Math.PI), 0.7);
-    const fineBand =
-      0.55 +
-      0.22 * Math.sin(u * 140 + p.seed) +
-      0.16 * Math.sin(u * 380 + p.seed * 2) +
-      0.1 * Math.sin(u * 68);
+    for (let x = 0; x < 1024; x += 1) {
+      const u = x / 1024;
+      let alpha = 0;
+      let cr = 212;
+      let cg = 196;
+      let cb = 166;
 
-    // Distinct Cassini & Encke gaps
-    const cassiniGap = u > 0.56 && u < 0.615 ? 0.08 : 1;
-    const enckeGap = u > 0.81 && u < 0.825 ? 0.18 : 1;
-    const innerThin = u < 0.16 ? 0.25 : 1;
+      if (u > 0.04 && u < 0.22) {
+        // Inner translucent dusky C ring
+        alpha = 0.22 + 0.08 * Math.sin(u * 240);
+        cr = 158;
+        cg = 148;
+        cb = 132;
+      } else if (u >= 0.22 && u < 0.56) {
+        // Dense bright cream-gold B ring
+        const ripple = 0.8 + 0.14 * Math.sin(u * 320) + 0.08 * Math.sin(u * 780);
+        alpha = 0.9 * ripple;
+        const warmth = Math.sin(u * 34) * 0.5 + 0.5;
+        cr = Math.round(lerp(202, 236, warmth));
+        cg = Math.round(lerp(184, 218, warmth));
+        cb = Math.round(lerp(148, 184, warmth));
+      } else if (u >= 0.56 && u < 0.625) {
+        // Iconic dark Cassini Division
+        alpha = 0.04;
+      } else if (u >= 0.625 && u < 0.89) {
+        // Pale icy A ring with Encke gap
+        const encke = u > 0.82 && u < 0.836 ? 0.08 : 1;
+        const ripple = 0.72 + 0.12 * Math.sin(u * 420);
+        alpha = 0.66 * ripple * encke;
+        cr = 208;
+        cg = 198;
+        cb = 180;
+      } else if (u > 0.92 && u < 0.935) {
+        // Thin outer F ring
+        alpha = 0.4;
+        cr = 218;
+        cg = 208;
+        cb = 190;
+      }
 
-    const alpha = Math.max(0, Math.min(1, env * fineBand * cassiniGap * enckeGap * innerThin * 0.78));
-    const mix = Math.sin(u * 24 + p.seed) * 0.5 + 0.5;
-    const cr = Math.round(lerp(p.ringDust[0], p.ringTint[0], mix));
-    const cg = Math.round(lerp(p.ringDust[1], p.ringTint[1], mix));
-    const cb = Math.round(lerp(p.ringDust[2], p.ringTint[2], mix));
-
-    for (let y = 0; y < 32; y += 1) {
-      const idx = (y * 1024 + x) * 4;
-      rgImg.data[idx] = cr;
-      rgImg.data[idx + 1] = cg;
-      rgImg.data[idx + 2] = cb;
-      rgImg.data[idx + 3] = Math.round(alpha * 255);
+      for (let y = 0; y < 32; y += 1) {
+        const idx = (y * 1024 + x) * 4;
+        rgImg.data[idx] = cr;
+        rgImg.data[idx + 1] = cg;
+        rgImg.data[idx + 2] = cb;
+        rgImg.data[idx + 3] = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
+      }
     }
+    rgCtx.putImageData(rgImg, 0, 0);
+    ringMap = new THREE.CanvasTexture(ringCanvas);
+    ringMap.colorSpace = THREE.SRGBColorSpace;
   }
-  rgCtx.putImageData(rgImg, 0, 0);
 
   const colorMap = new THREE.CanvasTexture(colorCanvas);
   colorMap.colorSpace = THREE.SRGBColorSpace;
@@ -283,9 +391,6 @@ export function createPlanetTextures(
   const cloudMap = new THREE.CanvasTexture(cloudCanvas);
   cloudMap.wrapS = THREE.RepeatWrapping;
 
-  const ringMap = new THREE.CanvasTexture(ringCanvas);
-  ringMap.colorSpace = THREE.SRGBColorSpace;
-
   return {
     colorMap,
     bumpMap,
@@ -297,7 +402,69 @@ export function createPlanetTextures(
       bumpMap.dispose();
       roughnessMap.dispose();
       cloudMap.dispose();
-      ringMap.dispose();
+      ringMap?.dispose();
+    },
+  };
+}
+
+/** Authentic cratered lunar grey texture for Earth's orbiting Moon */
+export function createMoonTexture(size = 256): {
+  colorMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  dispose: () => void;
+} {
+  const width = size;
+  const height = Math.floor(size / 2);
+
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = width;
+  cCanvas.height = height;
+  const cCtx = cCanvas.getContext('2d')!;
+  const cImg = cCtx.createImageData(width, height);
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = width;
+  bCanvas.height = height;
+  const bCtx = bCanvas.getContext('2d')!;
+  const bImg = bCtx.createImageData(width, height);
+
+  for (let y = 0; y < height; y += 1) {
+    const v = y / height;
+    for (let x = 0; x < width; x += 1) {
+      const u = x / width;
+      const a = u * Math.PI * 2;
+      const nx = Math.cos(a) * 2.2 + 1.5;
+      const nz = Math.sin(a) * 2.2 + 1.5;
+      const ny = v * 4.4;
+
+      const maria = fbm(nx, ny + nz * 0.5, 4.1, 4);
+      const craters = fbm(nx * 5.2, ny * 5.2, 19.7, 3);
+      const lum = Math.min(220, Math.max(58, Math.round(maria * 155 + craters * 62)));
+      const idx = (y * width + x) * 4;
+      cImg.data[idx] = lum;
+      cImg.data[idx + 1] = Math.max(0, lum - 2);
+      cImg.data[idx + 2] = Math.max(0, lum - 5);
+      cImg.data[idx + 3] = 255;
+
+      bImg.data[idx] = lum;
+      bImg.data[idx + 1] = lum;
+      bImg.data[idx + 2] = lum;
+      bImg.data[idx + 3] = 255;
+    }
+  }
+
+  cCtx.putImageData(cImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+
+  const colorMap = new THREE.CanvasTexture(cCanvas);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  return {
+    colorMap,
+    bumpMap,
+    dispose: () => {
+      colorMap.dispose();
+      bumpMap.dispose();
     },
   };
 }
