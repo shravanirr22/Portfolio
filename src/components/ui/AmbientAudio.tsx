@@ -32,6 +32,13 @@ export function AmbientAudio() {
   const chimeTimerRef = useRef<number | null>(null);
   const chordIdxRef = useRef(0);
   const activeNodesRef = useRef<AudioNode[]>([]);
+  const userMutedRef = useRef(false);
+  const startedRef = useRef(false);
+  const volumeRef = useRef(DEFAULT_VOLUME);
+
+  useEffect(() => {
+    volumeRef.current = volume;
+  }, [volume]);
 
   const clearTimers = () => {
     if (chordTimerRef.current !== null) {
@@ -140,6 +147,7 @@ export function AmbientAudio() {
   };
 
   const startPad = async () => {
+    if (startedRef.current && ctxRef.current?.state === 'running') return;
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
@@ -163,37 +171,72 @@ export function AmbientAudio() {
     const master = masterGainRef.current!;
 
     if (ctx.state === 'suspended') {
-      await ctx.resume();
+      try {
+        await ctx.resume();
+      } catch {
+        // Autoplay blocked until first user interaction
+        return;
+      }
     }
+
+    // Some browsers keep state 'suspended' silently without throwing
+    if (ctx.state !== 'running') return;
 
     const now = ctx.currentTime;
     master.gain.cancelScheduledValues(now);
     master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
-    master.gain.linearRampToValueAtTime(volume, now + 1.8);
+    master.gain.linearRampToValueAtTime(volumeRef.current, now + 2.0);
 
-    chordIdxRef.current = 0;
-    playChord(ctx, master, CHORD_VOICINGS[0]);
+    if (!startedRef.current) {
+      startedRef.current = true;
+      chordIdxRef.current = 0;
+      playChord(ctx, master, CHORD_VOICINGS[0]);
 
-    clearTimers();
-    chordTimerRef.current = window.setInterval(() => {
-      chordIdxRef.current = (chordIdxRef.current + 1) % CHORD_VOICINGS.length;
-      playChord(ctx, master, CHORD_VOICINGS[chordIdxRef.current]);
-    }, 8200);
+      clearTimers();
+      chordTimerRef.current = window.setInterval(() => {
+        chordIdxRef.current = (chordIdxRef.current + 1) % CHORD_VOICINGS.length;
+        playChord(ctx, master, CHORD_VOICINGS[chordIdxRef.current]);
+      }, 8200);
 
-    chimeTimerRef.current = window.setInterval(() => {
-      playSoftChime(ctx, master);
-    }, 4600);
+      chimeTimerRef.current = window.setInterval(() => {
+        playSoftChime(ctx, master);
+      }, 4600);
+    }
 
     setPlaying(true);
   };
 
   const togglePlay = () => {
     if (playing) {
+      userMutedRef.current = true;
+      startedRef.current = false;
       stopPad();
     } else {
+      userMutedRef.current = false;
       void startPad();
     }
   };
+
+  // Autoplay immediately on load when allowed, and seamlessly on first gesture otherwise
+  useEffect(() => {
+    void startPad();
+
+    const unlock = () => {
+      if (userMutedRef.current || startedRef.current) return;
+      void startPad();
+    };
+
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    window.addEventListener('touchstart', unlock, { passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Update master gain live when dragging the cozy volume slider
   useEffect(() => {
