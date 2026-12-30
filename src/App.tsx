@@ -9,6 +9,7 @@ import { RocketIntro } from './components/intro/RocketIntro';
 import { Navbar } from './components/ui/Navbar';
 import { ChapterRail } from './components/ui/ChapterRail';
 import { SpatialMapHUD, SpatialSector } from './components/ui/SpatialMapHUD';
+import { AmbientAudio } from './components/ui/AmbientAudio';
 import { CursorGlow } from './components/ui/CursorGlow';
 import { SpaceFallback } from './components/space/SpaceFallback';
 import { HeroSection } from './sections/HeroSection';
@@ -270,6 +271,9 @@ export default function App() {
           onResetOverview={handleResetOverview}
         />
       )}
+
+      {/* Soft cozy procedural deep-space ambient soundtrack with volume controls */}
+      <AmbientAudio />
 
       {/* Foreground continuous sections — gracefully fade out during unobstructed 360° Free Orbit */}
       <main
