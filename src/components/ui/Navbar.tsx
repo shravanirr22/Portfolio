@@ -5,9 +5,16 @@ import { RESUME_URL } from '../../config/assets';
 interface NavbarProps {
   onNavigate: (id: string) => void;
   onReplayIntro: () => void;
+  exploreMode: boolean;
+  onToggleExplore: () => void;
 }
 
-export function Navbar({ onNavigate, onReplayIntro }: NavbarProps) {
+export function Navbar({
+  onNavigate,
+  onReplayIntro,
+  exploreMode,
+  onToggleExplore,
+}: NavbarProps) {
   return (
     <header className="fixed inset-x-0 top-0 z-40 border-b border-white/[0.08] bg-[#020308]/55 backdrop-blur-xl">
       <nav
@@ -60,6 +67,16 @@ export function Navbar({ onNavigate, onReplayIntro }: NavbarProps) {
             className="font-mono text-[10px] tracking-[0.22em] text-slate-300 uppercase transition-colors hover:text-[#e8c499]"
           >
             Contact
+          </button>
+          <button
+            type="button"
+            onClick={onToggleExplore}
+            aria-pressed={exploreMode}
+            className={`hidden font-mono text-[10px] tracking-[0.22em] uppercase transition-colors md:inline-flex ${
+              exploreMode ? 'text-[#e8c499]' : 'text-slate-300 hover:text-[#e8c499]'
+            }`}
+          >
+            {exploreMode ? 'Tour' : '360°'}
           </button>
           <button
             type="button"

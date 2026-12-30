@@ -31,3 +31,6 @@ npm run build
 npm run preview
 ```
 Push this repository to GitHub and import it in **Vercel** — it will auto-detect **Vite**, run `npm run build`, and serve `dist/` with SPA rewrites from `vercel.json`.
+
+## Credits
+Planetary equirectangular textures (`earth_day`, `earth_night`, `earth_clouds`, `moon`, `saturn`, `saturn_ring`, `mars`, `milky_way`) courtesy of [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0, based on NASA imagery); Earth specular/normal maps from the [three.js](https://github.com/mrdoob/three.js) examples repository.

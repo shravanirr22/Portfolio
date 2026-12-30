@@ -8,6 +8,7 @@ import { useLenisGsap } from './hooks/useLenisGsap';
 import { RocketIntro } from './components/intro/RocketIntro';
 import { Navbar } from './components/ui/Navbar';
 import { ChapterRail } from './components/ui/ChapterRail';
+import { SpatialMapHUD, SpatialSector } from './components/ui/SpatialMapHUD';
 import { CursorGlow } from './components/ui/CursorGlow';
 import { SpaceFallback } from './components/space/SpaceFallback';
 import { HeroSection } from './sections/HeroSection';
@@ -18,7 +19,7 @@ import { MissionLogSection } from './sections/MissionLogSection';
 import { TrainingSection } from './sections/TrainingSection';
 import { ContactSection } from './sections/ContactSection';
 import { ProjectCardModal } from './components/projects/ProjectCardModal';
-import type { ScrollState } from './components/space/SpaceCanvas';
+import type { CameraTargetOverride, ScrollState } from './components/space/SpaceCanvas';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -45,6 +46,8 @@ export default function App() {
 
   const [showIntro, setShowIntro] = useState<boolean>(() => !reducedMotion);
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+  const [exploreMode, setExploreMode] = useState<boolean>(false);
+  const [cameraOverride, setCameraOverride] = useState<CameraTargetOverride | null>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
 
   // Mutable ref updated directly by GSAP ScrollTrigger for zero-rerender 60fps camera flight
@@ -53,7 +56,7 @@ export default function App() {
 
   const { scrollToId } = useLenisGsap({
     enabled: !reducedMotion,
-    locked: showIntro || Boolean(selectedProject),
+    locked: showIntro || Boolean(selectedProject) || exploreMode,
   });
 
   useEffect(() => {
@@ -61,6 +64,19 @@ export default function App() {
       setShowIntro(false);
     }
   }, [reducedMotion]);
+
+  // Escape exits 360° Free Orbit cleanly
+  useEffect(() => {
+    if (!exploreMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !selectedProject) {
+        setExploreMode(false);
+        setCameraOverride(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [exploreMode, selectedProject]);
 
   // Frame-accurate GSAP ScrollTrigger mapping real DOM section anchors -> 3D spline progress
   useEffect(() => {
@@ -122,9 +138,52 @@ export default function App() {
     }, 60);
   }, []);
 
+  const handleNavigate = useCallback(
+    (id: string) => {
+      setExploreMode(false);
+      setCameraOverride(null);
+      scrollToId(id);
+    },
+    [scrollToId]
+  );
+
+  const handleSelectSector = useCallback(
+    (sector: SpatialSector) => {
+      if (exploreMode) {
+        // In 360° Free Orbit: fly directly to the chosen bearing/world coordinates
+        setCameraOverride({
+          position: [...sector.camera.position],
+          lookAt: [...sector.camera.lookAt],
+        });
+      } else {
+        // In Guided Tour: smoothly warp directly to the section & align the 3D camera
+        setCameraOverride(null);
+        scrollToId(sector.id);
+      }
+    },
+    [exploreMode, scrollToId]
+  );
+
+  const handleToggleExplore = useCallback(() => {
+    setSelectedProject(null);
+    setCameraOverride(null);
+    setExploreMode((prev) => !prev);
+  }, []);
+
+  const handleResetOverview = useCallback(() => {
+    setSelectedProject(null);
+    setExploreMode(true);
+    setCameraOverride({
+      position: [18, 16, 12],
+      lookAt: [0, 0, -26],
+    });
+  }, []);
+
   const handleReplayIntro = useCallback(() => {
     if (reducedMotion) return;
     setSelectedProject(null);
+    setExploreMode(false);
+    setCameraOverride(null);
     window.scrollTo({ top: 0, behavior: 'auto' });
     scrollStateRef.current.progress = 0;
     setShowIntro(true);
@@ -146,7 +205,7 @@ export default function App() {
       {/* Instant CSS starfield fallback + permanent background if WebGL unavailable */}
       <SpaceFallback reducedMotion={reducedMotion} />
 
-      {/* Lazy-loaded 3D R3F canvas */}
+      {/* Lazy-loaded real 3D Solar System canvas */}
       {webglSupported && (
         <Suspense fallback={null}>
           <SpaceCanvas
@@ -154,6 +213,8 @@ export default function App() {
             projects={PROJECTS}
             selectedProject={selectedProject}
             onSelectProject={(project) => handleOpenProject(project, null)}
+            exploreMode={exploreMode}
+            cameraOverride={cameraOverride}
             isMobile={isMobile}
             isTouch={isTouch}
             reducedMotion={reducedMotion}
@@ -162,12 +223,12 @@ export default function App() {
       )}
 
       {/* Desktop cursor glow */}
-      <CursorGlow active={!isTouch && !reducedMotion} />
+      <CursorGlow active={!isTouch && !reducedMotion && !exploreMode} />
 
       {/* Subtle fixed 35mm film grain over the 3D scene for authentic cinema depth */}
       <div
         aria-hidden="true"
-        className="film-grain pointer-events-none fixed inset-0 z-[6] opacity-[0.032] mix-blend-screen"
+        className="film-grain pointer-events-none fixed inset-0 z-[6] opacity-[0.028] mix-blend-screen"
       />
 
       {/* Classic IMAX radial edge vignette framing the starfield & typography */}
@@ -176,27 +237,49 @@ export default function App() {
         className="pointer-events-none fixed inset-0 z-[7]"
         style={{
           background:
-            'radial-gradient(ellipse at center, transparent 52%, rgba(2, 3, 8, 0.56) 100%)',
+            'radial-gradient(ellipse at center, transparent 54%, rgba(2, 3, 8, 0.52) 100%)',
         }}
       />
 
-      {/* Short rocket-launch intro overlay */}
+      {/* Short orbital title-card intro overlay */}
       <RocketIntro
         visible={showIntro}
         onComplete={() => setShowIntro(false)}
         reducedMotion={reducedMotion}
       />
 
-      {/* Minimal floating glass navbar */}
-      <Navbar onNavigate={scrollToId} onReplayIntro={handleReplayIntro} />
+      {/* Minimal top bar */}
+      <Navbar
+        onNavigate={handleNavigate}
+        onReplayIntro={handleReplayIntro}
+        exploreMode={exploreMode}
+        onToggleExplore={handleToggleExplore}
+      />
 
       {/* Subtle classic chapter progress rail, 1px header line & corner readout */}
-      <ChapterRail onNavigate={scrollToId} />
+      <div className={exploreMode ? 'opacity-0 pointer-events-none transition-opacity duration-500' : 'opacity-100 transition-opacity duration-500'}>
+        <ChapterRail onNavigate={handleNavigate} />
+      </div>
 
-      {/* Foreground continuous sections (zero hard cuts) */}
-      <main id="flight-corridor" className="relative z-10">
+      {/* Systematic multi-directional 3D Solar System sector map + 360° Free Orbit switch */}
+      {webglSupported && (
+        <SpatialMapHUD
+          exploreMode={exploreMode}
+          onToggleExplore={handleToggleExplore}
+          onSelectSector={handleSelectSector}
+          onResetOverview={handleResetOverview}
+        />
+      )}
+
+      {/* Foreground continuous sections — gracefully fade out during unobstructed 360° Free Orbit */}
+      <main
+        id="flight-corridor"
+        className={`relative z-10 transition-opacity duration-500 ${
+          exploreMode ? 'pointer-events-none opacity-0' : 'opacity-100'
+        }`}
+      >
         <HeroSection
-          onViewProjects={() => scrollToId('projects')}
+          onViewProjects={() => handleNavigate('projects')}
           reducedMotion={reducedMotion}
           isTouch={isTouch}
         />
@@ -222,13 +305,13 @@ export default function App() {
         <TrainingSection reducedMotion={reducedMotion} isTouch={isTouch} />
 
         <ContactSection
-          onBackToTop={() => scrollToId('hero')}
+          onBackToTop={() => handleNavigate('hero')}
           reducedMotion={reducedMotion}
           isTouch={isTouch}
         />
       </main>
 
-      {/* Zoom-in morph project detail card */}
+      {/* Zoom-in dossier card */}
       <ProjectCardModal
         project={selectedProject}
         onClose={handleCloseProject}
